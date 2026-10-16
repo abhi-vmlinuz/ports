@@ -1,5 +1,7 @@
 package model
 
+import "strings"
+
 // PortRecord represents the public, stable data model for a listening port.
 // This struct strictly conforms to the JSON specification in ports-spec.md.
 type PortRecord struct {
@@ -14,6 +16,11 @@ type PortRecord struct {
 	CWD           *string `json:"cwd"`
 	Command       *string `json:"command"`
 	UptimeSeconds *int64  `json:"uptime_seconds"`
+}
+
+// IsIPv6 returns true if the port record is bound to an IPv6 address or protocol.
+func (r PortRecord) IsIPv6() bool {
+	return strings.HasSuffix(r.Protocol, "6") || strings.Contains(r.Address, ":")
 }
 
 // SocketInfo represents low-level socket data parsed from /proc/net/*.

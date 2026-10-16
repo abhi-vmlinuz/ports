@@ -98,11 +98,13 @@ ports
 ```
 
 - **Split layout**: The left pane lists active ports with protocol, bind address, process name, and PID. The right pane shows comprehensive metadata (origin controller, user, CWD, full command line, and uptime) for the selected process.
+- **IPv6 toggle (`6` or `4`)**: Press `6` or `4` to instantly filter out IPv6 addresses. Linux dual-stack services (e.g. `:3000` listening on both `0.0.0.0` and `::`) duplicate rows; toggling `6` removes the IPv6 noise and focuses purely on IPv4 sockets with an active badge indicator (`[6] IPv4 only`). Press `6` again to restore all addresses.
 - **Theme support (`t`)**: Press `t` to cycle through 16 built-in TrueColor themes in real time. Each styled theme paints the entire terminal window with solid 24-bit background colors matching `rinode` (Cyberpunk, Catppuccin, Gruvbox, etc.), while `default` preserves transparent terminal wallpapers. Your choice is automatically persisted to `~/.config/ports/config.json` (and cleanly saved to `$SUDO_USER`'s home directory when running under `sudo`).
 - **Live search bar (`/`)**: Press `/` or click the search box to search ports and processes. Filters in real time on **every keystroke** (like `fzf`):
   - Numeric queries match port numbers (`80`, `:3000`) and process PIDs (`1435`, `pid:1435`).
   - Text queries match process names with substring and fuzzy subsequence matching (`brave`, `brv`, `node`).
-  - Multi-token queries supported (`node 8080`, `tcp 53`, `docker 3000`).
+  - Family queries (`ipv4`, `v4`, `ipv6`, `v6`) filter directly to address types.
+  - Multi-token queries supported (`node 8080`, `tcp 53`, `docker 3000`, `node v4`).
   - Matched characters in Port, Process, and PID columns are highlighted directly in the table.
   - Press `Enter` or `↓` to focus the filtered table; press `Esc` to clear the filter.
 - **Navigation & Scrolling**: Move selection with `↑` / `↓` or Vim `j` / `k`. Scroll smoothly through long lists with mouse wheel, `PageUp` / `PageDown` (`Ctrl+D` / `Ctrl+U`), and jump directly to top or bottom with `Home` / `End` (`g` / `G`). The TUI dynamically handles window resize (`SIGWINCH`), seamlessly adapting column widths, toggling split layout on narrow windows, and clamping scroll offsets to prevent blank spaces.

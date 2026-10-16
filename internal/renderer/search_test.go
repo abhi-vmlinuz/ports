@@ -156,3 +156,32 @@ func TestHighlightMatches(t *testing.T) {
 		t.Errorf("HighlightMatches with NO_COLOR = %q, want 'brave'", resNoColor)
 	}
 }
+
+func TestFilterIPv4IPv6(t *testing.T) {
+	sample := []model.PortRecord{
+		{Port: 80, Protocol: "tcp", Address: "0.0.0.0", Process: "nginx"},
+		{Port: 8080, Protocol: "tcp6", Address: "::", Process: "node"},
+		{Port: 53, Protocol: "udp", Address: "127.0.0.1", Process: "dnsmasq"},
+		{Port: 5353, Protocol: "udp6", Address: "::1", Process: "avahi"},
+	}
+
+	v4 := FilterRecords(sample, "ipv4")
+	if len(v4) != 2 || v4[0].Port != 80 || v4[1].Port != 53 {
+		t.Errorf("expected 2 IPv4 records (80, 53), got %v", v4)
+	}
+
+	v6 := FilterRecords(sample, "ipv6")
+	if len(v6) != 2 || v6[0].Port != 8080 || v6[1].Port != 5353 {
+		t.Errorf("expected 2 IPv6 records (8080, 5353), got %v", v6)
+	}
+
+	v4Short := FilterRecords(sample, "v4")
+	if len(v4Short) != 2 {
+		t.Errorf("expected 2 IPv4 records with 'v4', got %d", len(v4Short))
+	}
+
+	notV6 := FilterRecords(sample, "!v6")
+	if len(notV6) != 2 {
+		t.Errorf("expected 2 records with '!v6', got %d", len(notV6))
+	}
+}

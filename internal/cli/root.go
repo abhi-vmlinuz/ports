@@ -5,6 +5,7 @@ import (
 	"os"
 
 	"ports/internal/config"
+	"ports/internal/model"
 	"ports/internal/platform"
 	"ports/internal/proc"
 	"ports/internal/renderer"
@@ -33,6 +34,8 @@ func NewRootCmd(version string) *cobra.Command {
 	var watch bool
 	var snapshot bool
 	var pidOnly bool
+	var ipv4Only bool
+	var ipv6Only bool
 	var themeFlag string
 
 	cmd := &cobra.Command{
@@ -43,7 +46,9 @@ It directly inspects Linux /proc interfaces without relying on lsof or netstat.`
 		Version: version,
 		Args:    cobra.MaximumNArgs(1),
 		Example: `  ports                  # Interactive TUI dashboard (default in terminal)
+  ports -4               # Interactive TUI showing only IPv4 sockets (hides IPv6)
   ports -s               # Static snapshot table
+  ports -s -4            # Static snapshot table with only IPv4
   ports 3000             # Fast inspection card for port 3000
   ports 3000 -p          # Print only PID for scripts (e.g. kill $(ports 3000 -p))
   ports 3000 -w          # Watch port 3000 continuously in TUI
@@ -100,6 +105,21 @@ It directly inspects Linux /proc interfaces without relying on lsof or netstat.`
 				return nil
 			}
 
+			filterIP := func(recs []model.PortRecord) []model.PortRecord {
+				if !ipv4Only && !ipv6Only {
+					return recs
+				}
+				var filtered []model.PortRecord
+				for _, r := range recs {
+					if ipv4Only && !r.IsIPv6() {
+						filtered = append(filtered, r)
+					} else if ipv6Only && r.IsIPv6() {
+						filtered = append(filtered, r)
+					}
+				}
+				return filtered
+			}
+
 			// Explicit watch mode
 			if watch {
 				var port uint16
@@ -110,13 +130,13 @@ It directly inspects Linux /proc interfaces without relying on lsof or netstat.`
 					}
 					port = p
 				}
-				return renderer.WatchTUI(port, 0, themeFlag)
+				return renderer.WatchTUI(port, 0, ipv4Only, themeFlag)
 			}
 
 			// Default behavior when no port is specified:
 			// Launch interactive TUI if stdout is a TTY and not requesting snapshot/json.
 			if len(args) == 0 && !snapshot && !jsonOutput && renderer.IsTerminal() {
-				return renderer.WatchTUI(0, 0, themeFlag)
+				return renderer.WatchTUI(0, 0, ipv4Only, themeFlag)
 			}
 
 			theme := renderer.NewTheme(noColor, themeFlag)
@@ -132,6 +152,7 @@ It directly inspects Linux /proc interfaces without relying on lsof or netstat.`
 				if err != nil {
 					return fmt.Errorf("failed to inspect port %d: %w", port, err)
 				}
+				records = filterIP(records)
 
 				if jsonOutput {
 					if err := renderer.RenderJSON(out, records); err != nil {
@@ -161,6 +182,7 @@ It directly inspects Linux /proc interfaces without relying on lsof or netstat.`
 			if err != nil {
 				return fmt.Errorf("failed to discover ports: %w", err)
 			}
+			records = filterIP(records)
 
 			if jsonOutput {
 				return renderer.RenderJSON(out, records)
@@ -178,6 +200,8 @@ It directly inspects Linux /proc interfaces without relying on lsof or netstat.`
 	cmd.Flags().BoolVar(&snapshot, "table", false, "alias for --snapshot")
 	_ = cmd.Flags().MarkHidden("table")
 	cmd.Flags().BoolVarP(&pidOnly, "pid", "p", false, "output only the PID(s) of the process listening on the specified port")
+	cmd.Flags().BoolVarP(&ipv4Only, "ipv4", "4", false, "filter to IPv4 sockets only (hide IPv6)")
+	cmd.Flags().BoolVarP(&ipv6Only, "ipv6", "6", false, "filter to IPv6 sockets only")
 	cmd.Flags().StringVarP(&themeFlag, "theme", "t", "", "color theme (e.g. catppuccin, nord, cyberpunk, or 'list')")
 
 	cmd.AddCommand(newKillCmd())

@@ -65,8 +65,12 @@ func recordMatches(r model.PortRecord, tokens []string) bool {
 				matched = true
 			}
 		} else {
-			// Text token: match process name (substring or fuzzy), PID alias (pid:123), protocol, user, or origin
-			if strings.HasPrefix(token, "pid:") {
+			// Special protocol/family filters: ipv4 / ipv6
+			if token == "ipv4" || token == "ip4" || token == "v4" || token == "!ipv6" || token == "-ipv6" || token == "!v6" {
+				matched = !r.IsIPv6()
+			} else if token == "ipv6" || token == "ip6" || token == "v6" || token == "!ipv4" || token == "-ipv4" || token == "!v4" {
+				matched = r.IsIPv6()
+			} else if strings.HasPrefix(token, "pid:") {
 				targetPID := strings.TrimPrefix(token, "pid:")
 				if pidStr != "" && strings.Contains(pidStr, targetPID) {
 					matched = true

@@ -53,6 +53,24 @@ func TestRootCmdFlags(t *testing.T) {
 	if pidFlag.Shorthand != "p" {
 		t.Errorf("expected shorthand 'p' for pid, got %q", pidFlag.Shorthand)
 	}
+
+	// IPv4 flag
+	ipv4Flag := cmd.Flags().Lookup("ipv4")
+	if ipv4Flag == nil {
+		t.Fatal("expected --ipv4 flag to exist")
+	}
+	if ipv4Flag.Shorthand != "4" {
+		t.Errorf("expected shorthand '4' for ipv4, got %q", ipv4Flag.Shorthand)
+	}
+
+	// IPv6 flag
+	ipv6Flag := cmd.Flags().Lookup("ipv6")
+	if ipv6Flag == nil {
+		t.Fatal("expected --ipv6 flag to exist")
+	}
+	if ipv6Flag.Shorthand != "6" {
+		t.Errorf("expected shorthand '6' for ipv6, got %q", ipv6Flag.Shorthand)
+	}
 }
 
 func TestThemeListExecution(t *testing.T) {

@@ -22,7 +22,7 @@ import (
 
 // WatchTUI runs an interactive, split-pane terminal dashboard with live navigation,
 // process inspection, mouse clicking, popup action menus, clipboard export, and safe killing.
-func WatchTUI(filterPort uint16, interval time.Duration, themeID ...string) error {
+func WatchTUI(filterPort uint16, interval time.Duration, initialIPv4Only bool, themeID ...string) error {
 	stdoutFd := int(os.Stdout.Fd())
 	stdinFd := int(os.Stdin.Fd())
 
@@ -79,6 +79,7 @@ func WatchTUI(filterPort uint16, interval time.Duration, themeID ...string) erro
 	var filteredRecords []model.PortRecord
 	searchQuery := ""
 	searchActive := false
+	hideIPv6 := initialIPv4Only
 
 	selectedIndex := 0
 	scrollOffset := 0
@@ -93,7 +94,17 @@ func WatchTUI(filterPort uint16, interval time.Duration, themeID ...string) erro
 	statusMsgTimer := time.Time{}
 
 	applyFilter := func() {
-		filteredRecords = FilterRecords(records, searchQuery)
+		sourceRecords := records
+		if hideIPv6 {
+			var v4Records []model.PortRecord
+			for _, r := range records {
+				if !r.IsIPv6() {
+					v4Records = append(v4Records, r)
+				}
+			}
+			sourceRecords = v4Records
+		}
+		filteredRecords = FilterRecords(sourceRecords, searchQuery)
 		if selectedIndex >= len(filteredRecords) {
 			selectedIndex = len(filteredRecords) - 1
 		}
@@ -146,13 +157,24 @@ func WatchTUI(filterPort uint16, interval time.Duration, themeID ...string) erro
 			height = 24
 		}
 
+		activeRecords := records
+		if hideIPv6 {
+			var v4Records []model.PortRecord
+			for _, r := range records {
+				if !r.IsIPv6() {
+					v4Records = append(v4Records, r)
+				}
+			}
+			activeRecords = v4Records
+		}
+
 		userCount := 0
-		for _, r := range records {
+		for _, r := range activeRecords {
 			if r.User != nil && *r.User == currentUser {
 				userCount++
 			}
 		}
-		systemCount := len(records) - userCount
+		systemCount := len(activeRecords) - userCount
 
 		// Non-content rows: Header (1) + Divider (1) + SearchBox (3) + TableHeader (1) + Divider (1) + Footer (1) = 8
 		contentHeight = height - 8
@@ -223,23 +245,33 @@ func WatchTUI(filterPort uint16, interval time.Duration, themeID ...string) erro
 			currentLine++
 		}
 
-		// 1. Header Bar with Theme indicator and user/system counts
+		// 1. Header Bar with Theme indicator, user/system counts, and IPv4-only badge
 		title := "ports live"
 		if filterPort > 0 {
 			title = fmt.Sprintf("ports live :%d", filterPort)
 		}
+		ipv6Badge := ""
+		if hideIPv6 {
+			if theme.Enabled {
+				ipv6Badge = fmt.Sprintf("  %s[6] IPv4 only%s", theme.Bold+theme.BrightYellow, theme.Reset)
+			} else {
+				ipv6Badge = "  [6] IPv4 only"
+			}
+		}
+
 		var headerLine string
 		if theme.Enabled {
-			headerLine = fmt.Sprintf("%s%s● %s%s  %s[%s]%s  %s%d listening%s  %s(%d user, %d system)%s  %s[t] Theme: %s%s",
+			headerLine = fmt.Sprintf("%s%s● %s%s  %s[%s]%s  %s%d listening%s  %s(%d user, %d system)%s%s  %s[t] Theme: %s%s",
 				theme.Bold, theme.BrightCyan, title, theme.Reset,
 				theme.Dim, now, theme.Reset,
-				theme.Bold, len(records), theme.Reset,
+				theme.Bold, len(activeRecords), theme.Reset,
 				theme.Dim, userCount, systemCount, theme.Reset,
+				ipv6Badge,
 				theme.Bold+theme.BrightMagenta, theme.Name, theme.Reset,
 			)
 		} else {
-			headerLine = fmt.Sprintf("● %s  [%s]  %d listening (%d user, %d system)  [t] Theme: %s",
-				title, now, len(records), userCount, systemCount, theme.Name)
+			headerLine = fmt.Sprintf("● %s  [%s]  %d listening (%d user, %d system)%s  [t] Theme: %s",
+				title, now, len(activeRecords), userCount, systemCount, ipv6Badge, theme.Name)
 		}
 		writeRow(headerLine)
 
@@ -645,7 +677,7 @@ func WatchTUI(filterPort uint16, interval time.Duration, themeID ...string) erro
 			}
 		} else if searchQuery != "" {
 			if theme.Enabled {
-				helpLine = fmt.Sprintf("%s[↑/↓/j/k]%s Navigate  %s│%s  %s[/]%s Search  %s│%s  %s[Esc]%s Clear  %s│%s  %s[Enter]%s Menu  %s│%s  %s[t]%s Theme  %s│%s  %s[q]%s Quit",
+				helpLine = fmt.Sprintf("%s[↑/↓/j/k]%s Navigate  %s│%s  %s[/]%s Search  %s│%s  %s[Esc]%s Clear  %s│%s  %s[Enter]%s Menu  %s│%s  %s[6]%s IPv6  %s│%s  %s[t]%s Theme  %s│%s  %s[q]%s Quit",
 					theme.Bold+theme.BrightCyan, theme.Reset,
 					theme.Dim, theme.Reset,
 					theme.Bold+theme.BrightYellow, theme.Reset,
@@ -654,32 +686,56 @@ func WatchTUI(filterPort uint16, interval time.Duration, themeID ...string) erro
 					theme.Dim, theme.Reset,
 					theme.Bold+theme.BrightGreen, theme.Reset,
 					theme.Dim, theme.Reset,
+					theme.Bold+theme.BrightYellow, theme.Reset,
+					theme.Dim, theme.Reset,
 					theme.Bold+theme.BrightMagenta, theme.Reset,
 					theme.Dim, theme.Reset,
 					theme.Red, theme.Reset,
 				)
 			} else {
-				helpLine = "[↑/↓/j/k] Navigate  │  [/] Search  │  [Esc] Clear  │  [Enter] Menu  │  [t] Theme  │  [q] Quit"
+				helpLine = "[↑/↓/j/k] Navigate  │  [/] Search  │  [Esc] Clear  │  [Enter] Menu  │  [6] IPv6  │  [t] Theme  │  [q] Quit"
 			}
 		} else {
 			if theme.Enabled {
-				helpLine = fmt.Sprintf("%s[↑/↓/j/k]%s Navigate  %s│%s  %s[/]%s Search  %s│%s  %s[Enter]%s Menu  %s│%s  %s[t]%s Theme  %s│%s  %s[x]%s Kill  %s│%s  %s[r]%s Refresh  %s│%s  %s[q]%s Quit",
-					theme.Bold+theme.BrightCyan, theme.Reset,
-					theme.Dim, theme.Reset,
-					theme.Bold+theme.BrightYellow, theme.Reset,
-					theme.Dim, theme.Reset,
-					theme.Bold+theme.BrightGreen, theme.Reset,
-					theme.Dim, theme.Reset,
-					theme.Bold+theme.BrightMagenta, theme.Reset,
-					theme.Dim, theme.Reset,
-					theme.Red, theme.Reset,
-					theme.Dim, theme.Reset,
-					theme.Bold+theme.BrightGreen, theme.Reset,
-					theme.Dim, theme.Reset,
-					theme.Dim+theme.Red, theme.Reset,
-				)
+				if width < 95 {
+					helpLine = fmt.Sprintf("%s[↑/↓]%s Move  %s│%s  %s[/]%s Search  %s│%s  %s[Enter]%s Menu  %s│%s  %s[6]%s IPv6  %s│%s  %s[t]%s Theme  %s│%s  %s[q]%s Quit",
+						theme.Bold+theme.BrightCyan, theme.Reset,
+						theme.Dim, theme.Reset,
+						theme.Bold+theme.BrightYellow, theme.Reset,
+						theme.Dim, theme.Reset,
+						theme.Bold+theme.BrightGreen, theme.Reset,
+						theme.Dim, theme.Reset,
+						theme.Bold+theme.BrightYellow, theme.Reset,
+						theme.Dim, theme.Reset,
+						theme.Bold+theme.BrightMagenta, theme.Reset,
+						theme.Dim, theme.Reset,
+						theme.Dim+theme.Red, theme.Reset,
+					)
+				} else {
+					helpLine = fmt.Sprintf("%s[↑/↓/j/k]%s Navigate  %s│%s  %s[/]%s Search  %s│%s  %s[Enter]%s Menu  %s│%s  %s[6]%s IPv6  %s│%s  %s[t]%s Theme  %s│%s  %s[x]%s Kill  %s│%s  %s[r]%s Refresh  %s│%s  %s[q]%s Quit",
+						theme.Bold+theme.BrightCyan, theme.Reset,
+						theme.Dim, theme.Reset,
+						theme.Bold+theme.BrightYellow, theme.Reset,
+						theme.Dim, theme.Reset,
+						theme.Bold+theme.BrightGreen, theme.Reset,
+						theme.Dim, theme.Reset,
+						theme.Bold+theme.BrightYellow, theme.Reset,
+						theme.Dim, theme.Reset,
+						theme.Bold+theme.BrightMagenta, theme.Reset,
+						theme.Dim, theme.Reset,
+						theme.Red, theme.Reset,
+						theme.Dim, theme.Reset,
+						theme.Bold+theme.BrightGreen, theme.Reset,
+						theme.Dim, theme.Reset,
+						theme.Dim+theme.Red, theme.Reset,
+					)
+				}
 			} else {
-				helpLine = "[↑/↓/j/k] Navigate  │  [/] Search  │  [Enter] Menu  │  [t] Theme  │  [x] Kill  │  [r] Refresh  │  [q] Quit"
+				if width < 95 {
+					helpLine = "[↑/↓] Move  │  [/] Search  │  [Enter] Menu  │  [6] IPv6  │  [t] Theme  │  [q] Quit"
+				} else {
+					helpLine = "[↑/↓/j/k] Navigate  │  [/] Search  │  [Enter] Menu  │  [6] IPv6  │  [t] Theme  │  [x] Kill  │  [r] Refresh  │  [q] Quit"
+				}
 			}
 		}
 		writeRow(helpLine)
@@ -1270,6 +1326,17 @@ func WatchTUI(filterPort uint16, interval time.Duration, themeID ...string) erro
 				} else {
 					fmt.Printf("\033[49m\033[2J\033[H")
 				}
+				draw()
+
+			case '6', '4':
+				hideIPv6 = !hideIPv6
+				applyFilter()
+				if hideIPv6 {
+					statusMsg = "IPv6 hidden (IPv4 only)"
+				} else {
+					statusMsg = "Showing all (IPv4 + IPv6)"
+				}
+				statusMsgTimer = time.Now().Add(2 * time.Second)
 				draw()
 
 			case 'r', 'R':
