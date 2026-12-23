@@ -1,0 +1,33 @@
+name = 'ports'
+forge = 'github'
+owner = 'abhi-vmlinuz'
+repo = 'ports'
+
+[build]
+adapter = 'go'
+command = ''
+asset = ''
+targets = ['linux/amd64', 'linux/arm64']
+env = []
+bins = ['ports=ports/cmd/ports']
+
+[version]
+ldflags = ''
+
+[[version.files]]
+path = 'cmd/ports/main.go'
+pattern = 'var version = "{{version}}"'
+
+[payload]
+files = []
+install = ''
+
+[sign]
+key = ''
+
+[package]
+formats = []
+maintainer = ''
+description = ''
+license = ''
+homepage = ''
