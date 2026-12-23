@@ -26,8 +26,8 @@ install = ''
 key = ''
 
 [package]
-formats = []
-maintainer = ''
+formats = ['tar.gz', 'deb', 'rpm', 'xbps']
+maintainer = 'abhishek vincent'
 description = ''
 license = ''
 homepage = ''
